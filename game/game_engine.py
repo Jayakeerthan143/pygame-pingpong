@@ -1,10 +1,11 @@
 import pygame
+import os
 from .paddle import Paddle
 from .ball import Ball
 
-# Game Engine
-
 WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+
 
 class GameEngine:
     def __init__(self, width, height):
@@ -19,8 +20,23 @@ class GameEngine:
 
         self.player_score = 0
         self.ai_score = 0
-        self.font = pygame.font.SysFont("Arial", 30)
+        self.winning_score = 5
 
+        self.font = pygame.font.SysFont("Arial", 30)
+        self.big_font = pygame.font.SysFont("Arial", 60)
+        self.medium_font = pygame.font.SysFont("Arial", 40)
+
+        # ✅ Load score sound safely
+        try:
+            sound_path = os.path.join("assets", "sounds", "score.wav")
+            self.score_sound = pygame.mixer.Sound(sound_path)
+            self.score_sound.set_volume(0.6)
+        except Exception:
+            self.score_sound = None
+
+    # -------------------------
+    # GAME CONTROL
+    # -------------------------
     def handle_input(self):
         keys = pygame.key.get_pressed()
         if keys[pygame.K_w]:
@@ -29,27 +45,70 @@ class GameEngine:
             self.player.move(10, self.height)
 
     def update(self):
-        self.ball.move()
-        self.ball.check_collision(self.player, self.ai)
+        self.ball.move(self.player, self.ai)
 
-        if self.ball.x <= 0:
+        # --- Scoring logic ---
+        if self.ball.x <= 0:  # AI scores
             self.ai_score += 1
-            self.ball.reset()
-        elif self.ball.x >= self.width:
+            if self.score_sound:
+                self.score_sound.play()
+            self.ball.reset(center_x=self.width // 2, center_y=self.height // 2)
+
+        elif self.ball.x >= self.width:  # Player scores
             self.player_score += 1
-            self.ball.reset()
+            if self.score_sound:
+                self.score_sound.play()
+            self.ball.reset(center_x=self.width // 2, center_y=self.height // 2)
 
         self.ai.auto_track(self.ball, self.height)
 
+    # -------------------------
+    # GAME DISPLAY
+    # -------------------------
     def render(self, screen):
-        # Draw paddles and ball
+        screen.fill(BLACK)
         pygame.draw.rect(screen, WHITE, self.player.rect())
         pygame.draw.rect(screen, WHITE, self.ai.rect())
         pygame.draw.ellipse(screen, WHITE, self.ball.rect())
-        pygame.draw.aaline(screen, WHITE, (self.width//2, 0), (self.width//2, self.height))
+        pygame.draw.aaline(screen, WHITE, (self.width // 2, 0), (self.width // 2, self.height))
 
-        # Draw score
+        # Draw scores
         player_text = self.font.render(str(self.player_score), True, WHITE)
         ai_text = self.font.render(str(self.ai_score), True, WHITE)
-        screen.blit(player_text, (self.width//4, 20))
-        screen.blit(ai_text, (self.width * 3//4, 20))
+        screen.blit(player_text, (self.width // 4, 20))
+        screen.blit(ai_text, (self.width * 3 // 4, 20))
+
+    # -------------------------
+    # GAME STATE HELPERS
+    # -------------------------
+    def check_game_over(self, screen):
+        """Check if someone reached the winning score."""
+        if self.player_score >= self.winning_score:
+            self.show_game_over(screen, "Player Wins!")
+            return True
+        elif self.ai_score >= self.winning_score:
+            self.show_game_over(screen, "AI Wins!")
+            return True
+        return False
+
+    def show_game_over(self, screen, message):
+        """Display winner message in the center of the screen."""
+        overlay = pygame.Surface((self.width, self.height))
+        overlay.set_alpha(180)
+        overlay.fill((0, 0, 0))
+        screen.blit(overlay, (0, 0))
+
+        text_surface = self.big_font.render(message, True, WHITE)
+        text_rect = text_surface.get_rect(center=(self.width // 2, self.height // 2))
+        screen.blit(text_surface, text_rect)
+
+        pygame.display.flip()
+        pygame.time.delay(2000)  # pause before showing replay
+
+    def reset_game(self):
+        """Resets ball, paddles, and scores."""
+        self.player_score = 0
+        self.ai_score = 0
+        self.player.y = self.height // 2 - self.paddle_height // 2
+        self.ai.y = self.height // 2 - self.paddle_height // 2
+        self.ball.reset(center_x=self.width // 2, center_y=self.height // 2)
